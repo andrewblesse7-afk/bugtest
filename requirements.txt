@@ -1,0 +1,7 @@
+streamlit>=1.45,<2
+httpx>=0.28,<0.29
+pandas>=2.2,<3
+plotly>=6,<7
+pytest>=8,<10
+fastapi>=0.115,<1
+uvicorn>=0.30,<1
