@@ -4,8 +4,11 @@ from database import connect
 from presentation import result_table
 
 
-def predicates(search="", start=None, end=None, status="All", failure="All", over=None):
+def predicates(search="", start=None, end=None, status="All", failure="All", over=None, source="All"):
     clauses, values = [], []
+    if source != "All":
+        clauses.append("is_demo = ?")
+        values.append(source == "Demo Data")
     if search:
         clauses.append("(instr(lower(name),lower(?)) OR instr(lower(url),lower(?)))")
         values.extend([search, search])

@@ -5,6 +5,7 @@ import plotly.express as px
 import streamlit as st
 
 import reports
+from demo import clear_demo_history, generate_demo_history
 from presentation import result_table
 
 
@@ -15,6 +16,16 @@ def reset():
 
 
 st.title("History & Reports")
+generate, clear = st.columns(2)
+if generate.button("Generate Demo History"):
+    generate_demo_history()
+    reset()
+    st.session_state.history_source = "Demo Data"
+    st.success("Generated 10,000 synthetic checks for the past year.")
+if clear.button("Clear Demo Data"):
+    removed = clear_demo_history()
+    st.success(f"Removed {removed:,} synthetic checks.")
+source = st.selectbox("Data Source", ["All", "Real Data", "Demo Data"], key="history_source")
 st.button("Reset Filters", on_click=reset)
 search = st.text_input("Search by API name, URL or endpoint", key="history_search")
 left, middle, right = st.columns(3)
@@ -44,10 +55,10 @@ over = left.selectbox("Response Time", [None, 500, 1000, 2000, 5000],
                       format_func=lambda n: "All" if n is None else f"Over {n} ms", key="history_time")
 sort = middle.selectbox("Sort by date", ["Newest first", "Oldest first"], key="history_sort")
 oldest = sort == "Oldest first"
-filters = dict(search=search, start=start.isoformat(timespec="microseconds") if start else None,
+filters = dict(source=source, search=search, start=start.isoformat(timespec="microseconds") if start else None,
                end=end.isoformat(timespec="microseconds") if end else None, status=status,
                failure=failure, over=over)
-signature = (search, date_range, st.session_state.get("history_dates"), status, failure, over, sort)
+signature = (source, search, date_range, st.session_state.get("history_dates"), status, failure, over, sort)
 if st.session_state.get("history_signature") != signature:
     st.session_state.history_page = 1
     st.session_state.history_signature = signature

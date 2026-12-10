@@ -34,3 +34,22 @@ def test_generate_replace_and_clear_keep_real_check(storage):
     assert clear_demo_history() == 10000
     with database.connect() as db:
         assert [tuple(r) for r in db.execute("SELECT name,is_demo FROM check_results")] == [("Real", 0)]
+
+
+def test_demo_report_filters_and_export(storage):
+    import io
+    import pandas as pd
+    import reports
+    from demo import generate_demo_history
+
+    generate_demo_history()
+    assert reports.count_results({"source": "Real Data"}) == 0
+    filters = dict(source="Demo Data", search="/unavailable", status="5xx", failure="Server Error")
+    count = reports.count_results(filters)
+    assert count > 200
+    assert len(reports.fetch_results(filters, page=2)) == 20
+    assert reports.trend_data(filters, count)
+    csv = pd.read_csv(io.BytesIO(reports.export_csv(filters)))
+    assert len(csv) == count
+    assert set(csv["Data Source"]) == {"Demo Data"}
+    assert set(csv["HTTP Status"]) == {503}
