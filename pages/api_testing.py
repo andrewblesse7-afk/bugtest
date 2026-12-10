@@ -39,7 +39,7 @@ def editor(existing=None):
         timeout = st.number_input("Timeout (seconds)", 0.1, 300.0, float(item.get("timeout", 10)))
         threshold = st.number_input("Maximum Response Time (ms)", 1, 300000, int(item.get("max_response_time_ms", 2000)))
         token = st.text_input("Access Token (optional)", type="password",
-                              value=st.session_state.tokens.get(item.get("id"), ""),
+                              value=st.session_state.tokens.get((item.get("id"), item.get("url")), ""),
                               help="Kept only in this browser session. Use HTTPS for bearer tokens.")
         body = st.text_area("JSON Body for POST (optional)", item.get("request_body") or "",
                             help="Saved in SQLite. Use only non-secret test data.")
@@ -56,13 +56,16 @@ def editor(existing=None):
                        expect_json=expect_json == "Yes", timeout=timeout, max_response_time_ms=threshold,
                        request_body=body if method == "POST" else None)
             api_id = database.save_api(api, item.get("id"))
-            st.session_state.tokens[api_id] = token
+            if existing:
+                st.session_state.tokens.pop((api_id, existing["url"]), None)
+            st.session_state.tokens[(api_id, url)] = token
             st.rerun()
 
 
 def run_checks(apis):
     with st.spinner("Checking endpoints…"):
-        results = asyncio.run(check_many(apis, st.session_state.tokens))
+        tokens = {a["id"]: st.session_state.tokens.get((a["id"], a["url"]), "") for a in apis}
+        results = asyncio.run(check_many(apis, tokens))
         database.save_results(results)
     st.session_state.last_run = results
     st.rerun()
@@ -101,7 +104,7 @@ if apis:
         editor(api)
     if delete.button("Delete API", help="Archive this endpoint and keep its check history."):
         database.archive_api(selected)
-        st.session_state.tokens.pop(selected, None)
+        st.session_state.tokens.pop((selected, api["url"]), None)
         st.rerun()
     if test.button("Test API"):
         start_checks([api])

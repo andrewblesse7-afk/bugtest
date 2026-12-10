@@ -15,7 +15,7 @@ def result_table(rows):
     frame = pd.DataFrame(rows, columns=LABELS)
     frame["success"] = frame["success"].map({True: "Passed", False: "Failed"})
     frame["actual_status"] = frame["actual_status"].astype("Int64")
-    frame["response_time_ms"] = frame["response_time_ms"].round(2)
+    frame["response_time_ms"] = pd.to_numeric(frame["response_time_ms"]).round(2)
     frame["failure_type"] = frame["failure_type"].map(problem_text)
     return frame.rename(columns=LABELS)
 
