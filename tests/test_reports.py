@@ -25,3 +25,16 @@ def test_combined_filters_paging_chart_and_full_csv(storage):
     assert len(trend_data(filters, 25)) == 25
     csv = pd.read_csv(io.BytesIO(export_csv(filters)))
     assert len(csv) == 25 and set(csv["API Name"]) == {"'=Example"}
+
+
+def test_thousands_of_checks_are_paged_and_aggregated(storage):
+    result = analyze(200, b"{}", 10, storage)
+    result.update(api_id=storage["id"], name="Sample", url=storage["url"], method="GET",
+                  checked_at="2026-03-01T10:00:00+00:00")
+    database.save_results([result] * 2001)
+    filters = {"search": "/items", "status": "2xx"}
+    count = count_results(filters)
+    assert count == 2001
+    assert len(fetch_results(filters, page=100)) == 20
+    assert len(fetch_results(filters, page=101)) == 1
+    assert trend_data(filters, count) == [{"time": "2026-03-01", "ms": 10}]
