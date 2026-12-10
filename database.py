@@ -40,6 +40,10 @@ def connect():
 def initialize():
     with connect() as db:
         db.executescript(SCHEMA)
+        db.execute("BEGIN IMMEDIATE")
+        columns = {row["name"] for row in db.execute("PRAGMA table_info(check_results)")}
+        if "is_demo" not in columns:
+            db.execute("ALTER TABLE check_results ADD COLUMN is_demo INTEGER NOT NULL DEFAULT 0")
 
 
 def save_api(api, api_id=None):
@@ -74,25 +78,29 @@ def archive_api(api_id):
 
 def save_results(results):
     with connect() as db:
-        db.executemany("""INSERT INTO check_results
-            (api_id, checked_at, name, url, method, actual_status, expected_status,
-             status_category, response_time_ms, success, json_validation, failure_type, recommendation)
-            VALUES (:api_id,:checked_at,:name,:url,:method,:actual_status,:expected_status,
-                :status_category,:response_time_ms,:success,:json_validation,:failure_type,:recommendation)
-            """, [dict(r, failure_type=json.dumps(r["failure_type"])) for r in results])
+        insert_results(db, results)
+
+
+def insert_results(db, results, is_demo=False):
+    db.executemany("""INSERT INTO check_results
+        (api_id, checked_at, name, url, method, actual_status, expected_status,
+         status_category, response_time_ms, success, json_validation, failure_type, recommendation, is_demo)
+        VALUES (:api_id,:checked_at,:name,:url,:method,:actual_status,:expected_status,
+            :status_category,:response_time_ms,:success,:json_validation,:failure_type,:recommendation,:is_demo)
+        """, (dict(r, is_demo=is_demo, failure_type=json.dumps(r["failure_type"])) for r in results))
 
 
 def dashboard_data():
     with connect() as db:
         endpoints = db.execute("""SELECT a.name, a.url, r.success, r.actual_status,
             r.response_time_ms, r.failure_type FROM apis a LEFT JOIN check_results r
-            ON r.id=(SELECT id FROM check_results WHERE api_id=a.id
+            ON r.id=(SELECT id FROM check_results WHERE api_id=a.id AND is_demo=0
                      ORDER BY checked_at DESC, id DESC LIMIT 1)
             WHERE a.is_active=1 ORDER BY a.name, a.id""").fetchall()
         latest = db.execute("""SELECT r.* FROM check_results r JOIN apis a ON a.id=r.api_id
-            WHERE a.is_active=1 ORDER BY r.checked_at DESC, r.id DESC LIMIT 20""").fetchall()
+            WHERE a.is_active=1 AND r.is_demo=0 ORDER BY r.checked_at DESC, r.id DESC LIMIT 20""").fetchall()
         trend = db.execute("""SELECT substr(r.checked_at,1,10) AS day, avg(r.response_time_ms) AS ms
             FROM check_results r JOIN apis a ON a.id=r.api_id
-            WHERE a.is_active=1 AND r.actual_status IS NOT NULL GROUP BY day
+            WHERE a.is_active=1 AND r.is_demo=0 AND r.actual_status IS NOT NULL GROUP BY day
             ORDER BY day DESC LIMIT 30""").fetchall()
     return [dict(r) for r in endpoints], [dict(r) for r in latest], [dict(r) for r in reversed(trend)]
