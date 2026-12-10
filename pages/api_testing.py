@@ -6,6 +6,7 @@ import httpx
 import streamlit as st
 
 import database
+from demo import load_demo_apis
 from api_checker import check_many
 from error_analyzer import reject_constant
 from presentation import result_table
@@ -88,6 +89,9 @@ def start_checks(apis):
 st.title("API Testing")
 st.caption("Test only endpoints you have permission to check.")
 st.session_state.setdefault("tokens", {})
+if st.button("Load Demo APIs"):
+    load_demo_apis()
+    st.success("Local demo endpoints are ready. Start the FastAPI server on port 8765, then select Test All APIs.")
 if st.button("Add API"):
     editor()
 search = st.text_input("Search saved APIs by name or URL")
