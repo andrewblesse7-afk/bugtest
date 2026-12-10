@@ -80,3 +80,19 @@ def save_results(results):
             VALUES (:api_id,:checked_at,:name,:url,:method,:actual_status,:expected_status,
                 :status_category,:response_time_ms,:success,:json_validation,:failure_type,:recommendation)
             """, [dict(r, failure_type=json.dumps(r["failure_type"])) for r in results])
+
+
+def dashboard_data():
+    with connect() as db:
+        endpoints = db.execute("""SELECT a.name, a.url, r.success, r.actual_status,
+            r.response_time_ms, r.failure_type FROM apis a LEFT JOIN check_results r
+            ON r.id=(SELECT id FROM check_results WHERE api_id=a.id
+                     ORDER BY checked_at DESC, id DESC LIMIT 1)
+            WHERE a.is_active=1 ORDER BY a.name, a.id""").fetchall()
+        latest = db.execute("""SELECT r.* FROM check_results r JOIN apis a ON a.id=r.api_id
+            WHERE a.is_active=1 ORDER BY r.checked_at DESC, r.id DESC LIMIT 20""").fetchall()
+        trend = db.execute("""SELECT substr(r.checked_at,1,10) AS day, avg(r.response_time_ms) AS ms
+            FROM check_results r JOIN apis a ON a.id=r.api_id
+            WHERE a.is_active=1 AND r.actual_status IS NOT NULL GROUP BY day
+            ORDER BY day DESC LIMIT 30""").fetchall()
+    return [dict(r) for r in endpoints], [dict(r) for r in latest], [dict(r) for r in reversed(trend)]
