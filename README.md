@@ -81,3 +81,19 @@ The comparison sends real GET requests for ten pre-labelled cases. Two are healt
 | Execution Time | Wall-clock seconds for one complete pass over the cases |
 
 The runner writes observations and metrics to `research-results/observations.csv` and `research-results/metrics.csv`. Each run replaces those two local files. To study timing variation, keep a copy per run and repeat under comparable load. The small local fixture set demonstrates the rules and cannot establish accuracy on unrelated production APIs.
+
+## Instructor demo
+
+1. Start Streamlit from the project root using the install instructions above. In a second terminal in the same folder and virtual environment, run:
+
+   ```bash
+   python -m uvicorn test_api:app --host 127.0.0.1 --port 8765
+   ```
+
+   Open `http://127.0.0.1:8765/docs` to see the fixture routes.
+2. On **API Testing**, click **Load Demo APIs**. This loads eight GET routes and POST on `/success`. Loading again reuses matching method/URL pairs. Run **Test All APIs**, review the POST confirmation and confirm. The batch includes every active API. Real HTTP observations appear as **Real Data**, including checks against the local demo server.
+3. On **History & Reports**, click **Generate Demo History**. It creates 10,000 synthetic checks spread over the past year and selects **Demo Data**. Generating again refreshes the sample. This step works with the test server offline.
+4. Try searching for `/unavailable` with HTTP Status **5xx**. Inspect the chart, select page 2 and use **Prepare CSV** to download every matching row. Use **Data Source** to switch between **Real Data**, **Demo Data** and **All**.
+5. Click **Clear Demo Data** to delete synthetic checks. Select **Real Data** to view the live checks you ran earlier. Saved endpoints remain available for the next demonstration.
+
+Dashboard metrics use real observations. The research comparison runs fresh HTTP requests against pre-labelled scenarios and reads no history from SQLite.
