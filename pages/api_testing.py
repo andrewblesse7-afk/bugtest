@@ -39,8 +39,7 @@ def editor(existing=None):
         timeout = st.number_input("Timeout (seconds)", 0.1, 300.0, float(item.get("timeout", 10)))
         threshold = st.number_input("Maximum Response Time (ms)", 1, 300000, int(item.get("max_response_time_ms", 2000)))
         token = st.text_input("Access Token (optional)", type="password",
-                              value=st.session_state.tokens.get((item.get("id"), item.get("url")), ""),
-                              help="Kept only in this browser session. Use HTTPS for bearer tokens.")
+                              help="Kept only in this session. Re-enter when editing to keep authentication. Requires HTTPS.")
         body = st.text_area("JSON Body for POST (optional)", item.get("request_body") or "",
                             help="Saved in SQLite. Use only non-secret test data.")
         if st.form_submit_button("Save API"):
