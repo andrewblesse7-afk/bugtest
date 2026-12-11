@@ -36,3 +36,17 @@ def classify_json(response_text: str, expect_json: bool) -> list[str]:
     except json.JSONDecodeError:
         return ["Malformed JSON"]
     return []
+
+
+def analyze_response(
+    actual_status: int,
+    expected_status: int,
+    response_text: str,
+    expect_json: bool,
+    response_time_ms: float,
+    max_response_time_ms: float,
+) -> list[str]:
+    problems = classify_status(actual_status, expected_status)
+    problems.extend(classify_json(response_text, expect_json))
+    problems.extend(classify_response_time(response_time_ms, max_response_time_ms))
+    return problems
