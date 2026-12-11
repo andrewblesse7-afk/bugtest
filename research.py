@@ -1,5 +1,7 @@
 """Measure live requests. Ground truth is specified before each experiment."""
 import asyncio
+import argparse
+import httpx
 from time import perf_counter
 from pathlib import Path
 import pandas as pd
@@ -25,8 +27,22 @@ def metrics(truth, predicted):
         false_positive_rate=sum(not t and bool(p) for t,p in zip(truth,predicted))/healthy)
 
 
+def basic_check(url, expected_status, timeout):
+    with httpx.Client(timeout=timeout) as client:
+        try:
+            response = client.get(url)
+        except httpx.RequestError:
+            return ["No HTTP Response"]
+    if response.status_code != expected_status:
+        return ["Unexpected HTTP Status"]
+    return []
+
+
 def main():
-    endpoints = [dict(id=i,name=path,url="http://127.0.0.1:8765/"+path,method="GET",
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--base-url", default="http://127.0.0.1:8765")
+    base = parser.parse_args().base_url.rstrip("/")
+    endpoints = [dict(id=i,name=path,url=base+"/"+path,method="GET",
         expected_status=200,expect_json=True,timeout=.15 if path=="timeout" else 5,
         max_response_time_ms=150 if path=="slow" else 2000,request_body=None)
         for i,(path,truth) in enumerate(SCENARIOS)]
@@ -36,7 +52,10 @@ def main():
     truth = [labels for path,labels in SCENARIOS]
     for mode in ["Basic sync","Full sync","Full async"]:
         start = perf_counter()
-        if mode=="Full async":
+        if mode=="Basic sync":
+            rows = [{"failure_types":basic_check(a["url"],a["expected_status"],a["timeout"])}
+                    for a in endpoints]
+        elif mode=="Full async":
             rows = asyncio.run(check_all(endpoints))
         else:
             rows = [check_api(a["url"],timeout=a["timeout"],
@@ -46,12 +65,6 @@ def main():
         predictions = []
         for api,row in zip(endpoints,rows):
             labels = row["failure_types"]
-            if mode=="Basic sync":
-                labels = []
-                if row["actual_status"] is None:
-                    labels = ["No HTTP Response"]
-                elif row["actual_status"] != 200:
-                    labels = ["Unexpected HTTP Status"]
             predictions.append(labels)
             observations.append(dict(mode=mode,scenario=api["name"],problems="|".join(labels)))
         summaries.append(dict(mode=mode,seconds=elapsed,**metrics(truth,predictions)))

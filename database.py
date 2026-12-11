@@ -22,7 +22,8 @@ def initialize():
         CREATE TABLE IF NOT EXISTS apis(
             id INTEGER PRIMARY KEY, name TEXT, url TEXT, method TEXT,
             expected_status INTEGER, expect_json INTEGER, timeout REAL,
-            max_response_time_ms REAL, request_body TEXT, is_active INTEGER DEFAULT 1);
+            max_response_time_ms REAL, request_body TEXT, is_active INTEGER DEFAULT 1,
+            created_at TEXT DEFAULT CURRENT_TIMESTAMP);
         CREATE TABLE IF NOT EXISTS results(
             id INTEGER PRIMARY KEY, api_id INTEGER REFERENCES apis(id), name TEXT,
             url TEXT, method TEXT, checked_at TEXT, actual_status INTEGER,
@@ -32,6 +33,10 @@ def initialize():
         CREATE INDEX IF NOT EXISTS results_api ON results(api_id,checked_at);
         CREATE INDEX IF NOT EXISTS results_status ON results(actual_status);
         """)
+
+        columns = {r["name"] for r in db.execute("PRAGMA table_info(apis)")}
+        if "created_at" not in columns:
+            db.execute("ALTER TABLE apis ADD COLUMN created_at TEXT")
 
 
 def save_api(api, api_id=None):

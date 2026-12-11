@@ -6,6 +6,7 @@ import database
 from demo import load_apis
 from api_checker import check_all
 from display import table
+from analyzer import _reject_json_constant
 
 st.title("API Testing")
 st.caption("Check only APIs you have permission to test. Tokens stay in this session.")
@@ -35,7 +36,7 @@ def editor(api=None):
                     raise ValueError()
                 if token and (parts.scheme!="https" or not token.isascii() or not token.isprintable() or " " in token):
                     raise ValueError()
-                payload = json.loads(body) if body and method=="POST" else None
+                payload = json.loads(body, parse_constant=_reject_json_constant) if body and method=="POST" else None
             except ValueError:
                 st.error("Check the name, credential-free HTTP(S) URL, token and JSON body.")
                 return
