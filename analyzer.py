@@ -1,3 +1,6 @@
+import json
+
+
 def status_matches(actual_status: int, expected_status: int) -> bool:
     return actual_status == expected_status
 
@@ -17,4 +20,19 @@ def classify_status(actual_status: int, expected_status: int) -> list[str]:
 def classify_response_time(response_time_ms: float, max_response_time_ms: float) -> list[str]:
     if response_time_ms > max_response_time_ms:
         return ["Slow Response"]
+    return []
+
+
+def _reject_json_constant(value: str):
+    raise json.JSONDecodeError("Invalid JSON constant", value, 0)
+
+
+def classify_json(response_text: str, expect_json: bool) -> list[str]:
+    if not expect_json:
+        return []
+
+    try:
+        json.loads(response_text, parse_constant=_reject_json_constant)
+    except json.JSONDecodeError:
+        return ["Malformed JSON"]
     return []
