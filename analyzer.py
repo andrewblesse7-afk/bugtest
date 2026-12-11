@@ -12,3 +12,9 @@ def classify_status(actual_status: int, expected_status: int) -> list[str]:
     elif 500 <= actual_status < 600:
         problems.append("Server Error")
     return problems
+
+
+def classify_response_time(response_time_ms: float, max_response_time_ms: float) -> list[str]:
+    if response_time_ms > max_response_time_ms:
+        return ["Slow Response"]
+    return []
