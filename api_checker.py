@@ -8,7 +8,7 @@ import httpx
 from analyzer import analyze_response
 
 
-def check_api(
+async def check_api_async(
     url: str,
     expected_status: int = 200,
     expect_json: bool = True,
@@ -31,10 +31,10 @@ def check_api(
     headers = {"Authorization": f"Bearer {token}"} if token else {}
     checked_at = datetime.now(timezone.utc).isoformat()
     actual_status = None
-    with httpx.Client(timeout=timeout, follow_redirects=False) as client:
+    async with httpx.AsyncClient(timeout=timeout, follow_redirects=False) as client:
         start = perf_counter()
         try:
-            response = client.request(method, url, json=request_body, headers=headers)
+            response = await client.request(method, url, json=request_body, headers=headers)
         except httpx.TimeoutException:
             problems = ["Timeout"]
         except (httpx.RequestError, httpx.InvalidURL):
@@ -73,11 +73,14 @@ async def check_all(apis, tokens=None, confirmed=False):
 
     async def run(api):
         async with semaphore:
-            result = await asyncio.to_thread(
-                check_api, api["url"], api["expected_status"], bool(api["expect_json"]),
+            result = await check_api_async( api["url"], api["expected_status"], bool(api["expect_json"]),
                 api["timeout"], api["max_response_time_ms"], api["method"],
                 api["request_body"], tokens.get((api["id"], api["url"]), ""), confirmed)
             return dict(result, api_id=api["id"], name=api["name"],
                         url=api["url"], method=api["method"])
 
     return await asyncio.gather(*(run(api) for api in apis))
+
+
+def check_api(*args, **kwargs):
+    return asyncio.run(check_api_async(*args, **kwargs))
