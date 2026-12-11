@@ -1,0 +1,8 @@
+import streamlit as st
+import database
+
+st.set_page_config(page_title="API Failure Detection and Analysis", layout="wide")
+database.initialize()
+st.navigation([
+    st.Page("pages/testing.py",title="API Testing"),
+]).run()
