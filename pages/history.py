@@ -1,3 +1,4 @@
+import plotly.express as px  # Строим график по отфильтрованным точкам.
 from datetime import datetime, time, timedelta, timezone  # Границы интервалов считаем в UTC.
 import pandas as pd  # Календарное смещение учитывает високосные годы.
 import reports  # Выполняем поиск средствами SQLite.
@@ -61,3 +62,14 @@ if st.session_state.get("filter_page", 1) > pages:  # История могла 
 page = st.number_input(f"Page of {pages}", 1, pages, key="filter_page")  # Выбираем страницу без выхода за границы.
 rows = reports.read(filters, page, oldest)  # Загружаем до двадцати строк в заданном порядке.
 st.dataframe(results_table(rows), hide_index=True)  # Отображаем только запрошенную страницу.
+if st.button("Export CSV"):  # Готовим все строки только при экспорте.
+    file_data = reports.export(filters, oldest)  # Сохраняем выбранный порядок и условия.
+    st.download_button("Download CSV", file_data, "checks.csv", "text/csv", on_click="ignore")  # Передаём файл браузеру.
+st.subheader("Response Time Over Time")  # Показываем изменения задержки в пределах выборки.
+points = reports.points(filters, total)  # Получаем измерения или средние за день.
+if points:  # Для графика требуется полученный HTTP-ответ.
+    axis = "Daily mean (ms)" if total > 200 else "Response time (ms)"  # Подписываем вид агрегации.
+    st.plotly_chart(px.line(points, x="moment", y="latency", markers=True,  # Отмечаем видимые значения.
+                            labels={"moment": "Time (UTC)", "latency": axis}))  # Указываем единицы времени.
+else:  # Фильтры могли выбрать только сетевые ошибки.
+    st.info("No HTTP responses in this selection.")  # Объясняем отсутствие точек.

@@ -1,3 +1,4 @@
+from presentation import results_table  # Экспорт использует названия и формат столбцов интерфейса.
 from storage import connect  # Общая база содержит и архивные проверки.
 
 
@@ -43,7 +44,29 @@ def read(filters, page=1, oldest=False):  # Нумеруем страницы с
     clause, args = conditions(filters)  # Готовим параметры для выбранных условий.
     order = "ASC" if oldest else "DESC"  # Для SQL выбираем из двух фиксированных вариантов.
     query = "SELECT * FROM checks" + clause + f" ORDER BY stamp {order}, id {order}"  # ID устраняет неоднозначность дат.
-    query += " LIMIT 20 OFFSET ?"  # Загружаем до двадцати совпадений после пропуска.
-    args.append((page - 1) * 20)  # Для второй страницы пропускаем первые двадцать записей.
+    if page is not None:  # Для CSV запрашиваем всю выборку без разбиения.
+        query += " LIMIT 20 OFFSET ?"  # Загружаем до двадцати совпадений после пропуска.
+        args.append((page - 1) * 20)  # Для второй страницы пропускаем первые двадцать записей.
     with connect() as db:  # Выполняем выборку только текущей страницы.
         return [dict(row) for row in db.execute(query, args)]  # Возвращаем данные для таблицы.
+
+
+def export(filters, oldest=False):  # Формируем файл только при явном запросе пользователя.
+    data = results_table(read(filters, None, oldest))  # Передаём None вместо номера страницы для полного экспорта.
+    for column in ["API Name", "URL"]:  # Эти значения поступают от пользователя.
+        for index, value in data[column].items():  # Проверяем каждую ячейку с внешним текстом.
+            if value.lstrip().startswith(("=", "+", "-", "@")):  # Табличный редактор может выполнить формулу.
+                data.at[index, column] = "'" + value  # Принудительно указываем текстовый формат.
+    return data.to_csv(index=False).encode("utf-8-sig")  # Сохраняем кириллицу и исключаем индекс Pandas.
+
+
+def points(filters, total):  # Выбираем детализацию по количеству совпадений.
+    clause, args = conditions(filters)  # Сохраняем все ограничения отчёта.
+    clause += " AND code IS NOT NULL"  # При тайм-ауте ответа для графика нет.
+    if total > 200:  # Большую историю группируем по дням.
+        query = "SELECT substr(stamp,1,10) AS moment, AVG(ms) AS latency FROM checks"  # Среднее за день.
+        query += clause + " GROUP BY moment ORDER BY moment"  # Вычисляем после фильтрации.
+    else:  # Для небольшого набора сохраняем каждую точку.
+        query = "SELECT stamp AS moment, ms AS latency FROM checks" + clause + " ORDER BY stamp,id"  # Сортируем по времени.
+    with connect() as db:  # Загружаем только оси графика.
+        return [dict(row) for row in db.execute(query, args)]  # Передаём список точек в Plotly.
