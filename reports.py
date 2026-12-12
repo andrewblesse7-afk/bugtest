@@ -24,6 +24,12 @@ def conditions(filters):  # Строим единый набор SQL-услов�
     elif status != "All":  # Остался режим точного сравнения.
         parts.append("code = ?")  # Ищем только выбранный код.
         args.append(int(status))  # Передаём числовой статус.
+    if filters.get("issue", "All") != "All":  # В записи может быть сразу несколько ошибок.
+        parts.append("EXISTS (SELECT 1 FROM json_each(issues) WHERE value = ?)")  # Сравниваем целую метку из массива.
+        args.append(filters["issue"])  # Подставляем выбранную причину.
+    if filters.get("over") is not None:  # Значение None означает любой интервал.
+        parts.append("ms > ?")  # Учитываем только строгое превышение.
+        args.append(filters["over"])  # Порог уже задан в миллисекундах.
     return " WHERE " + " AND ".join(parts), args  # Все дополнительные условия должны выполняться вместе.
 
 

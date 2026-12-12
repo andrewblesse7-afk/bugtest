@@ -28,6 +28,11 @@ status = st.selectbox("HTTP Status", codes, key="filter_status")  # Выбира
 if status == "Specific code":  # Для точного поиска нужен номер.
     status = st.number_input("HTTP code", 100, 599, 200, key="filter_code")  # Ограничиваем допустимым диапазоном.
 filters["status"] = status  # Передаём выбранное условие SQL-запросу.
+issues = ["All", "Unexpected HTTP Status", "Client Error", "Server Error",  # Сначала перечисляем статусные ошибки.
+          "Timeout", "Connection Error", "Malformed JSON", "Slow Response"]  # Добавляем сетевые и содержательные проблемы.
+filters["issue"] = st.selectbox("Failure Type", issues, key="filter_issue")  # Выбираем одну метку из набора.
+filters["over"] = st.selectbox("Response Time", [None, 500, 1000, 2000, 5000], key="filter_over",  # Храним число для SQL.
+                               format_func=lambda value: f"Over {value} ms" if value else "All")  # Подписываем порог для пользователя.
 rows = reports.read(filters)  # Загружаем первую страницу результатов.
 if rows:  # Показываем таблицу при наличии совпадений.
     st.dataframe(results_table(rows), hide_index=True)  # Используем общие названия столбцов.
