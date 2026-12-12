@@ -1,3 +1,5 @@
+import json  # Проверяем формат ответа стандартным парсером Python.
+
 CATEGORIES = {  # Первая цифра статуса определяет его смысл по HTTP.
     1: "Informational",  # Промежуточный ответ сервера.
     2: "Success",  # Сервер успешно обработал запрос.
@@ -15,3 +17,23 @@ def status_issues(code, expected):  # Сравниваем полученный 
     if group in (4, 5):  # При отказе дополнительно указываем группу ошибки.
         issues.append(CATEGORIES[group])  # Оставляем обе метки для фильтрации.
     return issues  # Возвращаем все проблемы со статусом.
+
+
+def invalid_number(value):  # Парсер вызывает функцию для NaN и бесконечности вне кавычек.
+    raise json.JSONDecodeError("Invalid number", value, 0)  # Эти значения запрещены стандартом JSON.
+
+
+def valid_json(content):  # Принимаем исходные байты ответа или текст из формы.
+    try:  # Попытка разбора проверяет и структуру, и кодировку.
+        json.loads(content, parse_constant=invalid_number)  # Поддерживаем объекты, массивы и одиночные значения.
+    except (ValueError, RecursionError):  # Включает JSONDecodeError, ошибку кодировки и слишком глубокую вложенность.
+        return False  # Некорректное тело не прерывает другие проверки.
+    return True  # Успешный разбор подтверждает формат.
+
+
+def json_verdict(content, required):  # Настройка API определяет необходимость разбора.
+    if not required:  # Текстовые ответы допустимы при отключённой проверке.
+        return "Skipped"  # Отличаем пропуск от успешной проверки.
+    if valid_json(content):  # Вызываем парсер только для ожидаемого JSON.
+        return "Valid"  # Возвращаем результат для таблицы.
+    return "Invalid"  # Анализатор добавит отдельную метку ошибки.
