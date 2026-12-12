@@ -1,3 +1,5 @@
+from datetime import datetime, time, timedelta, timezone  # Границы интервалов считаем в UTC.
+import pandas as pd  # Календарное смещение учитывает високосные годы.
 import reports  # Выполняем поиск средствами SQLite.
 from presentation import results_table  # Форматируем найденные записи.
 import streamlit as st  # Строим страницу отчётов средствами Streamlit.
@@ -5,6 +7,27 @@ import streamlit as st  # Строим страницу отчётов сред�
 st.title("History & Reports")  # Отмечаем раздел просмотра истории.
 filters = {}  # Записываем выбор пользователя для всех запросов отчёта.
 filters["search"] = st.text_input("Search by API name or URL", key="filter_search")  # Поддерживаем и часть пути.
+periods = ["All Time", "Last 24 Hours", "Last 7 Days", "Last 30 Days", "Last 12 Months", "Custom Date Range"]  # Доступные интервалы.
+period = st.selectbox("Date Range", periods, key="filter_period")  # Выбираем период отчёта.
+now = datetime.now(timezone.utc)  # Используем общее время для всех границ.
+days = {"Last 24 Hours": 1, "Last 7 Days": 7, "Last 30 Days": 30}  # Переводим короткие интервалы в дни.
+if period in days:  # Скользящее окно сохраняет точное время суток.
+    filters["start"] = (now - timedelta(days=days[period])).isoformat()  # Отсчитываем интервал от текущего момента.
+elif period == "Last 12 Months":  # Длина календарного года может различаться.
+    filters["start"] = (now - pd.DateOffset(months=12)).isoformat()  # Берём тот же месяц прошлого года.
+elif period == "Custom Date Range":  # Обе выбранные даты должны войти полностью.
+    dates = st.date_input("Dates (UTC)", (now.date(), now.date()), key="filter_dates")  # Ожидаем две даты.
+    if len(dates) != 2:  # Пользователь ещё выбирает конец.
+        st.info("Select both dates.")  # Поясняем недостающий ввод.
+        st.stop()  # Откладываем запрос до готовности диапазона.
+    filters["start"] = datetime.combine(dates[0], time.min, timezone.utc).isoformat()  # Начало первого дня.
+    next_day = dates[1] + timedelta(days=1)  # Находим день за последним выбранным.
+    filters["end"] = datetime.combine(next_day, time.min, timezone.utc).isoformat()  # Исключающая верхняя граница.
+codes = ["All", "1xx", "2xx", "3xx", "4xx", "5xx", "Specific code", "No HTTP Response"]  # Режимы отбора.
+status = st.selectbox("HTTP Status", codes, key="filter_status")  # Выбираем категорию или конкретный код.
+if status == "Specific code":  # Для точного поиска нужен номер.
+    status = st.number_input("HTTP code", 100, 599, 200, key="filter_code")  # Ограничиваем допустимым диапазоном.
+filters["status"] = status  # Передаём выбранное условие SQL-запросу.
 rows = reports.read(filters)  # Загружаем первую страницу результатов.
 if rows:  # Показываем таблицу при наличии совпадений.
     st.dataframe(results_table(rows), hide_index=True)  # Используем общие названия столбцов.
