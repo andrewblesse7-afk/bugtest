@@ -1,3 +1,4 @@
+import demo  # Управляем примерами независимо от реальных запросов.
 import plotly.express as px  # Строим график по отфильтрованным точкам.
 from datetime import datetime, time, timedelta, timezone  # Границы интервалов считаем в UTC.
 import pandas as pd  # Календарное смещение учитывает високосные годы.
@@ -14,8 +15,19 @@ def reset():  # Очищаем только состояние отчёта, с�
 
 
 st.title("History & Reports")  # Отмечаем раздел просмотра истории.
+generate, clear = st.columns(2)  # Группируем действия с демонстрационной историей.
+if generate.button("Generate Demo History"):  # Пользователь запросил годовую выборку.
+    demo.generate()  # Создаём набор без обращений к серверу.
+    reset()  # Убираем прошлые ограничения для показа всех примеров.
+    st.session_state.filter_source = "Demo Data"  # Сразу открываем созданную выборку.
+    st.success("Generated 10,000 synthetic checks.")  # Подтверждаем размер после завершения записи.
+if clear.button("Clear Demo Data"):  # Удаляем только сгенерированные строки.
+    demo.clear()  # Отбор по источнику выполняется внутри транзакции.
+    reset()  # Возвращаемся к оставшимся данным.
+    st.success("Demo history cleared.")  # Подтверждаем завершение очистки.
 st.button("Reset Filters", on_click=reset)  # Сбрасываем поля перед следующим обновлением.
 filters = {}  # Записываем выбор пользователя для всех запросов отчёта.
+filters["source"] = st.selectbox("Data Source", ["All", "Real Data", "Demo Data"], key="filter_source")  # Различаем реальные проверки и примеры.
 filters["search"] = st.text_input("Search by API name or URL", key="filter_search")  # Поддерживаем и часть пути.
 periods = ["All Time", "Last 24 Hours", "Last 7 Days", "Last 30 Days", "Last 12 Months", "Custom Date Range"]  # Доступные интервалы.
 period = st.selectbox("Date Range", periods, key="filter_period")  # Выбираем период отчёта.
@@ -45,7 +57,7 @@ filters["over"] = st.selectbox("Response Time", [None, 500, 1000, 2000, 5000], k
                                format_func=lambda value: f"Over {value} ms" if value else "All")  # Подписываем порог для пользователя.
 sort = st.selectbox("Sort by date", ["Newest first", "Oldest first"], key="filter_sort")  # Определяем направление.
 oldest = sort == "Oldest first"  # Превращаем текст в логический параметр.
-selection = (filters["search"], period, filters.get("end"), status, filters["issue"], filters["over"], sort)  # Запоминаем выбор.
+selection = (filters["source"], filters["search"], period, filters.get("end"), status, filters["issue"], filters["over"], sort)  # Запоминаем выбор.
 if period == "Custom Date Range":  # Изменение только начальной даты тоже сбрасывает страницу.
     selection += (filters["start"],)  # У скользящих диапазонов начало меняется каждую секунду.
 if selection != st.session_state.get("filter_selection"):  # После смены условий возвращаемся к началу.

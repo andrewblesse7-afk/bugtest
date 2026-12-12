@@ -31,6 +31,9 @@ def conditions(filters):  # Строим единый набор SQL-услов�
     if filters.get("over") is not None:  # Значение None означает любой интервал.
         parts.append("ms > ?")  # Учитываем только строгое превышение.
         args.append(filters["over"])  # Порог уже задан в миллисекундах.
+    if filters.get("source", "All") != "All":  # Можно просмотреть один источник или оба.
+        parts.append("source = ?")  # Условие применяется и к графику, и к экспорту.
+        args.append(filters["source"])  # Передаём выбранную метку отдельно.
     return " WHERE " + " AND ".join(parts), args  # Все дополнительные условия должны выполняться вместе.
 
 

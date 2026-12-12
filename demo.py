@@ -1,3 +1,7 @@
+from datetime import datetime, timezone  # Отсчитываем год от текущего момента в UTC.
+import random  # Выбираем сценарии синтетических проверок.
+import pandas as pd  # Вычисляем календарную границу в двенадцать месяцев.
+from analysis_rules import evaluate  # Согласуем метки синтетических строк с правилами системы.
 import storage  # Используем общее хранилище для загрузки локальных маршрутов.
 
 BASE = "http://127.0.0.1:8765"  # Фиксируем адрес сервера, который запускается на том же компьютере.
@@ -31,3 +35,34 @@ def load():  # Повторный запуск должен давать тот 
                 db.execute("UPDATE apis SET archived=0 WHERE id=?", (row["id"],))  # Возвращаем API из архива при необходимости.
             else:  # Для нового маршрута нужен постоянный номер.
                 storage.add_api(db, api)  # SQLite сама назначит уникальный ID.
+
+
+def examples():  # Генератор выдаёт строки по одной, не занимая память всем журналом.
+    now = datetime.now(timezone.utc)  # Привязываем все даты к единому моменту.
+    start = (now - pd.DateOffset(months=12)).to_pydatetime()  # Учитываем реальную длину календарного года.
+    step = (now - start) / 10000  # Равномерно распределяем проверки по периоду.
+    choices = presets()  # Читаем шаблоны без добавления API в активный список.
+    rng = random.Random(17)  # Повторяем распределение для занятий с одинаковыми фильтрами.
+    for index in range(10000):  # Получаем ровно десять тысяч синтетических событий.
+        api = rng.choice(choices)  # Чередуем маршруты независимо от текущих настроек.
+        code = rng.choice([200, 200, 201, 302, 401, 404, 429, 500, 503, None])  # Включаем случай без HTTP-ответа.
+        duration = rng.uniform(10, 6800)  # Покрываем и порог свыше пяти секунд.
+        error = None  # При наличии ответа сеть считается доступной.
+        if code is None:  # Имитируем две разные причины отсутствия статуса.
+            error = rng.choice(["Timeout", "Connection Error"])  # Сохраняем выбранный тип сбоя.
+        content = b"{" if rng.random() < 0.1 else b"{}"  # В части наблюдений нарушаем формат.
+        result = evaluate(api, code, content, duration, error)  # Рассчитываем все признаки для строки.
+        result.update(api_id=None, name=api["name"], url=api["url"], method=api["method"])  # Отделяем пример от реальных API.
+        result["stamp"] = (now - step * index).isoformat(timespec="microseconds")  # Сдвигаем время к началу периода.
+        yield result  # Передаём очередную запись функции вставки.
+
+
+def generate():  # Повторная генерация заменяет только синтетический набор.
+    with storage.connect() as db:  # При ошибке вставки восстанавливаем предыдущее состояние.
+        db.execute("DELETE FROM checks WHERE source=?", ("Demo Data",))  # Убираем старые примеры.
+        storage.write_checks(db, examples(), "Demo Data")  # Все новые строки получают явную метку.
+
+
+def clear():  # Очищаем демонстрационные записи по команде пользователя.
+    with storage.connect() as db:  # Фиксируем удаление одной транзакцией.
+        db.execute("DELETE FROM checks WHERE source=?", ("Demo Data",))  # Реальные наблюдения остаются в журнале.
