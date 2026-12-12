@@ -1,3 +1,4 @@
+from checker import run_and_save  # Пакет выполняет запросы и записывает снимки в SQLite.
 import storage  # Загружаем настройки из SQLite между запусками.
 from checker import validate  # Проверяем поля до сохранения.
 import streamlit as st  # Виджеты страницы управляют списком API.
@@ -35,6 +36,29 @@ def editor(item):  # Для нового API передаём пустой сл�
             st.rerun()  # Обновляем таблицу сразу после сохранения.
 
 
+def execute(group, confirmed=False):  # Запускаем выбранный набор с явным флагом подтверждения.
+    with st.spinner("Checking endpoints…"):  # Показываем ожидание при медленных ответах.
+        st.session_state.last_run = run_and_save(group, tokens, confirmed)  # Результат переживает перерисовку страницы.
+    st.rerun()  # Закрываем диалог и показываем итог.
+
+
+@st.dialog("Confirm POST requests")  # Предупреждаем об изменении данных на сервере.
+def confirm(group):  # Проверяем согласие на конкретный список операций.
+    st.write("These POST requests may change server data. Confirm you have permission to send them.")  # Объясняем риск.
+    for api in group:  # Даём проверить каждый адрес.
+        if api["method"] == "POST":  # Для просмотра достаточно запросов записи.
+            st.text(api["name"] + " • " + api["url"])  # Показываем адрес без заголовков.
+    if st.button("Confirm and run"):  # Ожидаем явного действия пользователя.
+        execute(group, confirmed=True)  # Разрешаем только данный запуск.
+
+
+def start(group):  # Общий вход для одиночной и групповой проверки.
+    if any(api["method"] == "POST" for api in group):  # Один POST требует согласия на весь запуск.
+        confirm(group)  # Даём возможность закрыть диалог без отправки.
+    else:  # В группе есть только GET.
+        execute(group)  # Запускаем сразу.
+
+
 if st.button("Add API"):  # Открываем форму создания новой записи.
     editor({})  # Используем исходные настройки.
 apis = storage.active_apis()  # Загружаем список для таблицы.
@@ -50,6 +74,8 @@ if matches:  # Строим таблицу только при наличии а
                             format_func=lambda key: f"{matches[key]['name']} (#{key})")  # Показываем имя и уникальный номер.
     current = matches[selected]  # Работаем с выбранной конфигурацией.
     edit, archive, test = st.columns(3)  # Располагаем действия в одной строке.
+    if test.button("Test API"):  # Запускаем только выбранный адрес.
+        start([current])  # Одиночная проверка также проходит через общий механизм.
     if edit.button("Edit API"):  # Пользователь хочет обновить параметры.
         editor(current)  # Передаём сохранённые значения в форму.
     if archive.button("Archive API", help="Keep existing check history."):  # Объясняем эффект архивации.
@@ -58,3 +84,8 @@ if matches:  # Строим таблицу только при наличии а
         st.rerun()  # Загружаем обновлённый список.
 else:  # Список пуст или поиск не дал результатов.
     st.info("No matching APIs." if search else "Add an API to start testing.")  # Подсказываем первое действие.
+
+if st.button("Test All APIs", disabled=not apis, help="Includes all active APIs, even outside the search."):  # Проверяем весь список.
+    start(apis)  # Передаём исходные конфигурации без поискового ограничения.
+if st.session_state.get("last_run"):  # Сеанс содержит завершённый запуск.
+    st.write("Checks saved:", len(st.session_state.last_run))  # Подтверждаем запись результатов.
