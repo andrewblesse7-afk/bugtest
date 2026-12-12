@@ -33,8 +33,17 @@ def conditions(filters):  # Строим единый набор SQL-услов�
     return " WHERE " + " AND ".join(parts), args  # Все дополнительные условия должны выполняться вместе.
 
 
-def read(filters):  # Загружаем недавние совпадения из журнала.
-    clause, args = conditions(filters)  # Получаем безопасные условия поиска.
-    with connect() as db:  # Используем снимки даже после архивирования API.
-        rows = db.execute("SELECT * FROM checks" + clause + " ORDER BY stamp DESC,id DESC LIMIT 20", args)  # Ограничиваем размер таблицы.
-        return [dict(row) for row in rows]  # Возвращаем строки с названиями полей.
+def count(filters):  # Считаем все совпадения без загрузки строк в Python.
+    clause, args = conditions(filters)  # Используем тот же фильтр, что и у таблицы.
+    with connect() as db:  # Получаем единственное число из SQLite.
+        return db.execute("SELECT COUNT(*) FROM checks" + clause, args).fetchone()[0]  # Берём первый столбец.
+
+
+def read(filters, page=1, oldest=False):  # Нумеруем страницы с единицы.
+    clause, args = conditions(filters)  # Готовим параметры для выбранных условий.
+    order = "ASC" if oldest else "DESC"  # Для SQL выбираем из двух фиксированных вариантов.
+    query = "SELECT * FROM checks" + clause + f" ORDER BY stamp {order}, id {order}"  # ID устраняет неоднозначность дат.
+    query += " LIMIT 20 OFFSET ?"  # Загружаем до двадцати совпадений после пропуска.
+    args.append((page - 1) * 20)  # Для второй страницы пропускаем первые двадцать записей.
+    with connect() as db:  # Выполняем выборку только текущей страницы.
+        return [dict(row) for row in db.execute(query, args)]  # Возвращаем данные для таблицы.

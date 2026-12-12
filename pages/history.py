@@ -4,7 +4,16 @@ import reports  # Выполняем поиск средствами SQLite.
 from presentation import results_table  # Форматируем найденные записи.
 import streamlit as st  # Строим страницу отчётов средствами Streamlit.
 
+
+def reset():  # Очищаем только состояние отчёта, сохраняя секреты в памяти сеанса.
+    for key in list(st.session_state):  # Копируем ключи перед удалением.
+        if key.startswith("filter_"):  # Выбираем только поля отчёта.
+            del st.session_state[key]  # Возвращаем виджет к исходному значению.
+
+
+
 st.title("History & Reports")  # Отмечаем раздел просмотра истории.
+st.button("Reset Filters", on_click=reset)  # Сбрасываем поля перед следующим обновлением.
 filters = {}  # Записываем выбор пользователя для всех запросов отчёта.
 filters["search"] = st.text_input("Search by API name or URL", key="filter_search")  # Поддерживаем и часть пути.
 periods = ["All Time", "Last 24 Hours", "Last 7 Days", "Last 30 Days", "Last 12 Months", "Custom Date Range"]  # Доступные интервалы.
@@ -33,8 +42,22 @@ issues = ["All", "Unexpected HTTP Status", "Client Error", "Server Error",  # С
 filters["issue"] = st.selectbox("Failure Type", issues, key="filter_issue")  # Выбираем одну метку из набора.
 filters["over"] = st.selectbox("Response Time", [None, 500, 1000, 2000, 5000], key="filter_over",  # Храним число для SQL.
                                format_func=lambda value: f"Over {value} ms" if value else "All")  # Подписываем порог для пользователя.
-rows = reports.read(filters)  # Загружаем первую страницу результатов.
-if rows:  # Показываем таблицу при наличии совпадений.
-    st.dataframe(results_table(rows), hide_index=True)  # Используем общие названия столбцов.
-else:  # База пуста или поиск не дал результатов.
-    st.info("No matching checks.")  # Сообщаем об отсутствии данных.
+sort = st.selectbox("Sort by date", ["Newest first", "Oldest first"], key="filter_sort")  # Определяем направление.
+oldest = sort == "Oldest first"  # Превращаем текст в логический параметр.
+selection = (filters["search"], period, filters.get("end"), status, filters["issue"], filters["over"], sort)  # Запоминаем выбор.
+if period == "Custom Date Range":  # Изменение только начальной даты тоже сбрасывает страницу.
+    selection += (filters["start"],)  # У скользящих диапазонов начало меняется каждую секунду.
+if selection != st.session_state.get("filter_selection"):  # После смены условий возвращаемся к началу.
+    st.session_state.filter_selection = selection  # Запоминаем параметры между обновлениями.
+    st.session_state.filter_page = 1  # Выбираем первую страницу новой выдачи.
+total = reports.count(filters)  # Узнаём размер выборки до пагинации.
+st.write(f"Matching results: {total:,}")  # Показываем количество найденных проверок.
+if not total:  # Не создаём навигацию при пустой выборке.
+    st.info("No matching checks.")  # Объясняем отсутствие строк.
+    st.stop()  # Прекращаем выполнение текущей страницы.
+pages = (total + 19) // 20  # Учитываем неполную последнюю страницу.
+if st.session_state.get("filter_page", 1) > pages:  # История могла уменьшиться после очистки.
+    st.session_state.filter_page = pages  # Ограничиваем номер существующими страницами.
+page = st.number_input(f"Page of {pages}", 1, pages, key="filter_page")  # Выбираем страницу без выхода за границы.
+rows = reports.read(filters, page, oldest)  # Загружаем до двадцати строк в заданном порядке.
+st.dataframe(results_table(rows), hide_index=True)  # Отображаем только запрошенную страницу.
