@@ -1,3 +1,4 @@
+from presentation import results_table  # Показываем все поля последнего запуска.
 from checker import run_and_save  # Пакет выполняет запросы и записывает снимки в SQLite.
 import storage  # Загружаем настройки из SQLite между запусками.
 from checker import validate  # Проверяем поля до сохранения.
@@ -89,3 +90,4 @@ if st.button("Test All APIs", disabled=not apis, help="Includes all active APIs,
     start(apis)  # Передаём исходные конфигурации без поискового ограничения.
 if st.session_state.get("last_run"):  # Сеанс содержит завершённый запуск.
     st.write("Checks saved:", len(st.session_state.last_run))  # Подтверждаем запись результатов.
+    st.dataframe(results_table(st.session_state.last_run), hide_index=True)  # Одна строка на проверенный API.
