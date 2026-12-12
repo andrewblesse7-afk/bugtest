@@ -15,7 +15,7 @@ def reset():  # Очищаем только состояние отчёта, с�
 
 
 st.title("History & Reports")  # Отмечаем раздел просмотра истории.
-generate, clear = st.columns(2)  # Группируем действия с демонстрационной историей.
+generate, clear, reset_column = st.columns(3)  # Группируем действия с демонстрационной историей.
 if generate.button("Generate Demo History"):  # Пользователь запросил годовую выборку.
     demo.generate()  # Создаём набор без обращений к серверу.
     reset()  # Убираем прошлые ограничения для показа всех примеров.
@@ -25,12 +25,13 @@ if clear.button("Clear Demo Data"):  # Удаляем только сгенер�
     demo.clear()  # Отбор по источнику выполняется внутри транзакции.
     reset()  # Возвращаемся к оставшимся данным.
     st.success("Demo history cleared.")  # Подтверждаем завершение очистки.
-st.button("Reset Filters", on_click=reset)  # Сбрасываем поля перед следующим обновлением.
+reset_column.button("Reset Filters", on_click=reset)  # Сбрасываем поля перед следующим обновлением.
+left, center, right = st.columns(3)  # Распределяем семь полей по компактным группам.
 filters = {}  # Записываем выбор пользователя для всех запросов отчёта.
-filters["source"] = st.selectbox("Data Source", ["All", "Real Data", "Demo Data"], key="filter_source")  # Различаем реальные проверки и примеры.
+filters["source"] = left.selectbox("Data Source", ["All", "Real Data", "Demo Data"], key="filter_source")  # Различаем реальные проверки и примеры.
 filters["search"] = st.text_input("Search by API name or URL", key="filter_search")  # Поддерживаем и часть пути.
 periods = ["All Time", "Last 24 Hours", "Last 7 Days", "Last 30 Days", "Last 12 Months", "Custom Date Range"]  # Доступные интервалы.
-period = st.selectbox("Date Range", periods, key="filter_period")  # Выбираем период отчёта.
+period = center.selectbox("Date Range", periods, key="filter_period")  # Выбираем период отчёта.
 now = datetime.now(timezone.utc)  # Используем общее время для всех границ.
 days = {"Last 24 Hours": 1, "Last 7 Days": 7, "Last 30 Days": 30}  # Переводим короткие интервалы в дни.
 if period in days:  # Скользящее окно сохраняет точное время суток.
@@ -38,7 +39,7 @@ if period in days:  # Скользящее окно сохраняет точн�
 elif period == "Last 12 Months":  # Длина календарного года может различаться.
     filters["start"] = (now - pd.DateOffset(months=12)).isoformat()  # Берём тот же месяц прошлого года.
 elif period == "Custom Date Range":  # Обе выбранные даты должны войти полностью.
-    dates = st.date_input("Dates (UTC)", (now.date(), now.date()), key="filter_dates")  # Ожидаем две даты.
+    dates = center.date_input("Dates (UTC)", (now.date(), now.date()), key="filter_dates")  # Ожидаем две даты.
     if len(dates) != 2:  # Пользователь ещё выбирает конец.
         st.info("Select both dates.")  # Поясняем недостающий ввод.
         st.stop()  # Откладываем запрос до готовности диапазона.
@@ -46,16 +47,16 @@ elif period == "Custom Date Range":  # Обе выбранные даты дол
     next_day = dates[1] + timedelta(days=1)  # Находим день за последним выбранным.
     filters["end"] = datetime.combine(next_day, time.min, timezone.utc).isoformat()  # Исключающая верхняя граница.
 codes = ["All", "1xx", "2xx", "3xx", "4xx", "5xx", "Specific code", "No HTTP Response"]  # Режимы отбора.
-status = st.selectbox("HTTP Status", codes, key="filter_status")  # Выбираем категорию или конкретный код.
+status = right.selectbox("HTTP Status", codes, key="filter_status")  # Выбираем категорию или конкретный код.
 if status == "Specific code":  # Для точного поиска нужен номер.
-    status = st.number_input("HTTP code", 100, 599, 200, key="filter_code")  # Ограничиваем допустимым диапазоном.
+    status = right.number_input("HTTP code", 100, 599, 200, key="filter_code")  # Ограничиваем допустимым диапазоном.
 filters["status"] = status  # Передаём выбранное условие SQL-запросу.
 issues = ["All", "Unexpected HTTP Status", "Client Error", "Server Error",  # Сначала перечисляем статусные ошибки.
           "Timeout", "Connection Error", "Malformed JSON", "Slow Response"]  # Добавляем сетевые и содержательные проблемы.
-filters["issue"] = st.selectbox("Failure Type", issues, key="filter_issue")  # Выбираем одну метку из набора.
-filters["over"] = st.selectbox("Response Time", [None, 500, 1000, 2000, 5000], key="filter_over",  # Храним число для SQL.
+filters["issue"] = left.selectbox("Failure Type", issues, key="filter_issue")  # Выбираем одну метку из набора.
+filters["over"] = center.selectbox("Response Time", [None, 500, 1000, 2000, 5000], key="filter_over",  # Храним число для SQL.
                                format_func=lambda value: f"Over {value} ms" if value else "All")  # Подписываем порог для пользователя.
-sort = st.selectbox("Sort by date", ["Newest first", "Oldest first"], key="filter_sort")  # Определяем направление.
+sort = right.selectbox("Sort by date", ["Newest first", "Oldest first"], key="filter_sort")  # Определяем направление.
 oldest = sort == "Oldest first"  # Превращаем текст в логический параметр.
 selection = (filters["source"], filters["search"], period, filters.get("end"), status, filters["issue"], filters["over"], sort)  # Запоминаем выбор.
 if period == "Custom Date Range":  # Изменение только начальной даты тоже сбрасывает страницу.

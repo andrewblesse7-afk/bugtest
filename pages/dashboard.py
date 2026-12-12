@@ -24,10 +24,11 @@ if not tested:  # Не рисуем графики без наблюдений.
     st.stop()  # Останавливаем только отрисовку этой страницы.
 st.subheader("Latest Checks")  # Показываем отдельные события, включая повторы.
 st.dataframe(results_table(storage.recent()), hide_index=True)  # Загружаем до двадцати строк.
-st.subheader("Latest Check Outcomes")  # Каждый проверенный API даёт один голос.
+outcomes, distribution = st.columns(2)  # Показываем доли и причины рядом для сравнения.
+outcomes.subheader("Latest Check Outcomes")  # Каждый проверенный API даёт один голос.
 pie = px.pie(names=["Passed", "Failed"], values=[healthy, len(failed)],  # Используем те же количества, что в карточках.
              color_discrete_sequence=["#168263", "#ce4a48"])  # Цвета помогают отличить ошибки.
-st.plotly_chart(pie)  # Доли интерактивно показываются при наведении.
+outcomes.plotly_chart(pie)  # Доли интерактивно показываются при наведении.
 st.subheader("Endpoints Needing Attention")  # Выносим проблемы в отдельный список.
 if failed:  # Показываем подробности только для неуспешных адресов.
     st.dataframe(results_table(failed), hide_index=True)  # Список включает рекомендации.
@@ -37,9 +38,12 @@ frequency = Counter()  # В начале все частоты равны нул
 for row in failed:  # При нескольких проблемах учитываем все метки.
     frequency.update(labels(row))  # Добавляем единицу каждому типу ошибки.
 if frequency:  # При отсутствии ошибок достаточно статуса успешности.
-    st.subheader("Failure Distribution")  # Показываем, какие проблемы встречаются чаще.
+    distribution.subheader("Failure Distribution")  # Показываем, какие проблемы встречаются чаще.
     chart = px.bar(x=list(frequency), y=list(frequency.values()), labels={"x": "Failure", "y": "APIs"})  # Сравниваем частоты.
-    st.plotly_chart(chart)  # Рисуем столбцы для имеющихся меток.
+    distribution.plotly_chart(chart)  # Рисуем столбцы для имеющихся меток.
+else:  # Нет меток для построения столбцов.
+    distribution.subheader("Failure Distribution")  # Показываем состояние второго графика.
+    distribution.info("No failures in the latest checks.")  # Объясняем отсутствие ошибок.
 daily = storage.active_trend()  # Запрашиваем усреднённые значения по дням.
 if daily:  # Для графика нужен хотя бы один полученный ответ.
     st.subheader("Response Time Trend")  # Динамика задержки по всем активным адресам.

@@ -61,10 +61,11 @@ def start(group):  # Общий вход для одиночной и групп
         execute(group)  # Запускаем сразу.
 
 
-if st.button("Load Demo APIs"):  # Добавляем все маршруты локального сервера.
+add, load, launch = st.columns(3)  # Собираем общие действия над таблицей.
+if load.button("Load Demo APIs"):  # Добавляем все маршруты локального сервера.
     demo.load()  # Сохраняем конфигурации до чтения текущего списка.
     st.success("Demo APIs ready. Start FastAPI on port 8765 before testing.")  # Напоминаем о тестовом сервере.
-if st.button("Add API"):  # Открываем форму создания новой записи.
+if add.button("Add API", type="primary"):  # Открываем форму создания новой записи.
     editor({})  # Используем исходные настройки.
 apis = storage.active_apis()  # Загружаем список для таблицы.
 search = st.text_input("Search by API name or URL").strip().casefold()  # Игнорируем регистр в запросе.
@@ -90,7 +91,7 @@ if matches:  # Строим таблицу только при наличии а
 else:  # Список пуст или поиск не дал результатов.
     st.info("No matching APIs." if search else "Add an API to start testing.")  # Подсказываем первое действие.
 
-if st.button("Test All APIs", disabled=not apis, help="Includes all active APIs, even outside the search."):  # Проверяем весь список.
+if launch.button("Test All APIs", disabled=not apis, help="Includes all active APIs, even outside the search."):  # Проверяем весь список.
     start(apis)  # Передаём исходные конфигурации без поискового ограничения.
 if st.session_state.get("last_run"):  # Сеанс содержит завершённый запуск.
     st.write("Checks saved:", len(st.session_state.last_run))  # Подтверждаем запись результатов.
