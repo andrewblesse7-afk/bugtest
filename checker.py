@@ -1,3 +1,4 @@
+from analysis_rules import evaluate  # Общие правила нужны обоим способам отправки.
 from time import perf_counter  # Монотонные часы защищают замер от перевода системного времени.
 import httpx  # HTTPX выполняет запросы и проверяет сертификаты HTTPS.
 
@@ -39,3 +40,15 @@ def fetch(client, api, confirmed=False, token=""):  # Клиент можно з
 def use_environment(url):  # Выбираем настройки клиента для адреса назначения.
     host = httpx.URL(url).host  # HTTPX отделяет имя узла от порта и пути.
     return host not in ("127.0.0.1", "localhost", "::1")  # Локальный сервер доступен напрямую без прокси.
+
+
+def interpret(api, response, elapsed, error):  # Превращаем ответ HTTPX в данные для общих правил.
+    if response is None:  # При обрыве связи нет ни кода, ни тела.
+        return evaluate(api, None, b"", elapsed, error)  # Сохраняем длительность ожидания.
+    return evaluate(api, response.status_code, response.content, elapsed)  # Проверяем исходные байты.
+
+
+def check_sync(api, confirmed=False, token=""):  # Последовательная проверка нужна для эксперимента.
+    with httpx.Client(trust_env=use_environment(api["url"])) as client:  # Закрываем соединение после запроса.
+        observation = fetch(client, api, confirmed, token)  # Измеряем ответ указанного API.
+    return interpret(api, *observation)  # Распаковываем ответ, длительность и ошибку.

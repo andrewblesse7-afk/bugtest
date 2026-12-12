@@ -53,5 +53,45 @@ def evaluate(api, code, content, milliseconds, error=None):  # Учитывае�
     return {  # Собираем данные для отчёта без тела ответа и заголовков.
         "code": code, "expected": api["expected"],  # Сохраняем оба кода для сравнения.
         "ms": milliseconds, "json_check": verdict,  # Показываем время и проверку формата.
+        "advice": advise(code, issues),  # Сохраняем советы на момент проверки.
         "issues": issues, "passed": not issues,  # Успех требует отсутствия всех проблем.
     }
+
+
+BY_CODE = {  # Для распространённых кодов предлагаем конкретное действие.
+    400: "Check request parameters.",  # Сервер мог отклонить формат запроса.
+    401: "Check access token and authentication.",  # Проверка учётных данных.
+    403: "Check permissions.",  # Уточнение прав доступа.
+    404: "Verify the endpoint URL.",  # Проверка пути к ресурсу.
+    405: "Check the HTTP method.",  # Сверка операции с документацией.
+    408: "Review request timeout settings.",  # Лимит ожидания на стороне сервера.
+    429: "Check API rate limits.",  # Проверка допустимой частоты запросов.
+    500: "Check server logs.",  # Журналы помогают уточнить причину.
+    502: "Check gateway configuration.",  # Проверка связи шлюза с приложением.
+    503: "Check service availability.",  # Возможна временная недоступность.
+    504: "Check gateway timeout settings.",  # Проверка времени ожидания шлюза.
+}
+BY_GROUP = {  # Используем подсказки для остальных статусов.
+    1: "Check the final response.",  # Проверяем завершение обмена.
+    2: "Review the expected success code.",  # Коды успеха имеют разные значения.
+    3: "Review the redirect destination.",  # Перенаправления требуют проверки адреса.
+    4: "Check request details and permissions.",  # Проверяем данные клиента.
+    5: "Review server health and logs.",  # Проверяем состояние сервиса.
+}
+BY_ISSUE = {  # Для независимых от статуса ошибок нужны свои действия.
+    "Timeout": "Check server availability and timeout settings.",  # Уточняем причину долгого ожидания.
+    "Connection Error": "Check the address and network connection.",  # Проверяем доступность узла.
+    "Malformed JSON": "Verify the response format.",  # Сверяем тип и структуру ответа.
+    "Slow Response": "Investigate server performance.",  # Проверяем задержки сервиса.
+}
+
+
+def advise(code, issues):  # Собираем рекомендации по всем меткам одного ответа.
+    advice = []  # У успешной проверки список останется пустым.
+    for issue in issues:  # Одновременно могут потребоваться разные действия.
+        if issue == "Unexpected HTTP Status":  # При ожидаемом 404 совет о смене URL не нужен.
+            general = BY_GROUP.get(code // 100, "Check the expected HTTP status.")  # Запасной вариант по категории.
+            advice.append(BY_CODE.get(code, general))  # Конкретная рекомендация имеет приоритет.
+        elif issue in BY_ISSUE:  # Категории 4xx и 5xx уже учтены выше.
+            advice.append(BY_ISSUE[issue])  # Добавляем совет по сети, времени или формату.
+    return " ".join(advice)  # Объединяем предложения для одной ячейки таблицы.
