@@ -1,0 +1,35 @@
+import os  # Переменная окружения позволяет тестам выбрать временный файл.
+import sqlite3  # SQLite хранит настройки и результаты между запусками.
+from contextlib import contextmanager  # Помогает закрыть подключение даже после ошибки.
+
+
+@contextmanager  # Позволяем выполнять несколько запросов в одном блоке with.
+def connect():  # Открываем отдельное подключение для каждой операции.
+    path = os.getenv("MONITOR_DB", "monitor.db")  # По умолчанию база лежит в рабочей папке.
+    db = sqlite3.connect(path, timeout=10)  # Даём другой записи время освободить файл.
+    db.row_factory = sqlite3.Row  # Обращаемся к полям результата по имени.
+    db.execute("PRAGMA foreign_keys = ON")  # Запрещаем ссылки на несуществующие API.
+    try:  # Закрываем базу при любом исходе.
+        with db:  # При успехе сохраняем изменения, при исключении откатываем их.
+            yield db  # Передаём подключение вызывающему коду до конца его блока with.
+    finally:  # Этот блок сработает и при исключении.
+        db.close()  # Освобождаем файловый ресурс.
+
+
+def setup():  # Создаём недостающие таблицы при старте приложения.
+    with connect() as db:  # Применяем обе команды к одной базе.
+        db.execute(  # Настройки конечных точек храним отдельно от наблюдений.
+            "CREATE TABLE IF NOT EXISTS apis ("  # Повторный запуск сохраняет данные.
+            "id INTEGER PRIMARY KEY, name TEXT NOT NULL, url TEXT NOT NULL, "  # ID различает одноимённые API.
+            "method TEXT CHECK(method IN ('GET','POST')), expected INTEGER NOT NULL, "  # Поддерживаем два метода.
+            "expect_json INTEGER, timeout REAL, max_ms REAL, body TEXT, "  # Храним условия и тело запроса.
+            "created TEXT DEFAULT CURRENT_TIMESTAMP, archived INTEGER DEFAULT 0)"  # Новые записи активны.
+        )
+        db.execute(  # Журнал содержит снимок настроек на момент проверки.
+            "CREATE TABLE IF NOT EXISTS checks ("  # Каждой попытке соответствует одна строка.
+            "id INTEGER PRIMARY KEY, api_id INTEGER REFERENCES apis(id), "  # Синтетическая запись может существовать отдельно.
+            "name TEXT, url TEXT, method TEXT, stamp TEXT NOT NULL, "  # История сохраняет старые названия и адреса.
+            "code INTEGER, expected INTEGER, ms REAL, passed INTEGER, "  # NULL вместо кода означает отсутствие ответа.
+            "issues TEXT, advice TEXT, json_check TEXT, "  # Ошибки будут храниться массивом JSON.
+            "source TEXT NOT NULL CHECK(source IN ('Real Data','Demo Data')))"  # Источник задаём явно.
+        )
