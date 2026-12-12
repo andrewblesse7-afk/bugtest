@@ -1,0 +1,12 @@
+case,method,path,expected,problems
+Healthy GET,GET,success,200,
+Healthy POST,POST,success,200,
+Missing expected,GET,not-found,404,
+Wrong success code,GET,success,201,Unexpected HTTP Status
+Missing unexpected,GET,not-found,200,Unexpected HTTP Status|Client Error
+Authentication,GET,unauthorized,200,Unexpected HTTP Status|Client Error
+Backend,GET,server-error,200,Unexpected HTTP Status|Server Error
+Unavailable,GET,unavailable,200,Unexpected HTTP Status|Server Error
+Invalid payload,GET,invalid-json,200,Malformed JSON
+Latency,GET,slow,200,Slow Response
+Deadline,GET,timeout,200,Timeout
