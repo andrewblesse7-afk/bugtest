@@ -1,3 +1,5 @@
+import json  # Массив ошибок кодируем в одном текстовом поле.
+from datetime import datetime, timezone  # Датируем проверки по общему времени UTC.
 import os  # Переменная окружения позволяет тестам выбрать временный файл.
 import sqlite3  # SQLite хранит настройки и результаты между запусками.
 from contextlib import contextmanager  # Помогает закрыть подключение даже после ошибки.
@@ -66,3 +68,34 @@ def save(api, api_id=None):  # Отсутствие ID означает доба
 def archive(api_id):  # Скрываем API из активного списка, оставляя историю доступной.
     with connect() as db:  # Дожидаемся фиксации изменения.
         db.execute("UPDATE apis SET archived=1 WHERE id=?", (api_id,))  # Передаём ID отдельным параметром.
+
+
+def snapshot(api, result):  # Сохраняем адрес на момент проверки, исключая тело и токен.
+    return dict(result, api_id=api["id"], name=api["name"],  # Привязываем результат к исходному API.
+                url=api["url"], method=api["method"],  # Сохраняем метод даже при будущей правке.
+                stamp=datetime.now(timezone.utc).isoformat(timespec="microseconds"))  # Единый формат подходит для сортировки.
+
+
+def write_checks(db, results, source):  # Группа результатов записывается внутри общей транзакции.
+    for result in results:  # Обрабатываем реальные или синтетические наблюдения по одному.
+        fields = dict(result, source=source, issues=json.dumps(result["issues"]))  # Превращаем список меток в JSON.
+        db.execute(  # Перечисляем поля явно, чтобы исключить секретные данные.
+            "INSERT INTO checks(api_id,name,url,method,stamp,code,expected,ms,passed,issues,advice,json_check,source) "
+            "VALUES(:api_id,:name,:url,:method,:stamp,:code,:expected,:ms,:passed,:issues,:advice,:json_check,:source)",
+            fields  # SQLite безопасно подставляет значения вместо именованных параметров.
+        )
+
+
+def record(results):  # Эту функцию вызываем после реальных HTTP-запросов.
+    with connect() as db:  # При ошибке откатываем всю группу.
+        write_checks(db, results, "Real Data")  # Источник задаёт программа, а не поля формы.
+
+
+def recent():  # Выбираем последние проверки активных API для главной страницы.
+    with connect() as db:  # Сопоставляем журнал с текущим списком API.
+        rows = db.execute(  # Соединение исключает записи без действующего API.
+            "SELECT c.* FROM checks c JOIN apis a ON c.api_id=a.id "  # Показываем сохранённый снимок.
+            "WHERE c.source='Real Data' AND a.archived=0 "  # Исключаем синтетическую историю.
+            "ORDER BY c.stamp DESC,c.id DESC LIMIT 20"  # ID задаёт порядок при одинаковом времени.
+        )
+        return [dict(row) for row in rows]  # Передаём таблице до двадцати наблюдений.
