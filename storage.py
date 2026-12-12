@@ -47,3 +47,22 @@ def active_apis():  # Возвращаем доступные для запус�
     with connect() as db:  # Читаем актуальное состояние с диска.
         rows = db.execute("SELECT * FROM apis WHERE archived=0 ORDER BY name,id")  # Исключаем архив из выбора.
         return [dict(row) for row in rows]  # После закрытия базы обычные словари остаются доступны.
+
+
+def save(api, api_id=None):  # Отсутствие ID означает добавление вместо редактирования.
+    with connect() as db:  # Выполняем сохранение одной транзакцией.
+        if api_id is None:  # Новому API база назначит номер.
+            return add_api(db, api)  # Возвращаем созданный ID форме.
+        change = db.execute(  # Обновляем параметры, сохраняя исходную дату создания.
+            "UPDATE apis SET name=:name,url=:url,method=:method,expected=:expected, "  # Новый адрес и статус.
+            "expect_json=:expect_json,timeout=:timeout,max_ms=:max_ms,body=:body "  # Настройки проверки и POST.
+            "WHERE id=:id AND archived=0", dict(api, id=api_id)  # Не восстанавливаем случайно архивную запись.
+        )
+        if not change.rowcount:  # Другой сеанс мог успеть убрать запись.
+            raise ValueError("This API is no longer active.")  # Сообщаем о конфликте форме.
+        return api_id  # При редактировании номер сохраняется.
+
+
+def archive(api_id):  # Скрываем API из активного списка, оставляя историю доступной.
+    with connect() as db:  # Дожидаемся фиксации изменения.
+        db.execute("UPDATE apis SET archived=1 WHERE id=?", (api_id,))  # Передаём ID отдельным параметром.
