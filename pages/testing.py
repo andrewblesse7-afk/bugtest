@@ -1,3 +1,4 @@
+import demo  # Загружаем настройки для локального набора проверок.
 from presentation import results_table  # Показываем все поля последнего запуска.
 from checker import run_and_save  # Пакет выполняет запросы и записывает снимки в SQLite.
 import storage  # Загружаем настройки из SQLite между запусками.
@@ -60,6 +61,9 @@ def start(group):  # Общий вход для одиночной и групп
         execute(group)  # Запускаем сразу.
 
 
+if st.button("Load Demo APIs"):  # Добавляем все маршруты локального сервера.
+    demo.load()  # Сохраняем конфигурации до чтения текущего списка.
+    st.success("Demo APIs ready. Start FastAPI on port 8765 before testing.")  # Напоминаем о тестовом сервере.
 if st.button("Add API"):  # Открываем форму создания новой записи.
     editor({})  # Используем исходные настройки.
 apis = storage.active_apis()  # Загружаем список для таблицы.
