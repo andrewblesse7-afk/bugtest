@@ -37,3 +37,21 @@ def json_verdict(content, required):  # Настройка API определя�
     if valid_json(content):  # Вызываем парсер только для ожидаемого JSON.
         return "Valid"  # Возвращаем результат для таблицы.
     return "Invalid"  # Анализатор добавит отдельную метку ошибки.
+
+
+def evaluate(api, code, content, milliseconds, error=None):  # Учитываем настройки, данные ответа и возможный сбой сети.
+    verdict = "Skipped"  # Без ответа проверять формат нечего.
+    if error:  # При сетевой ошибке HTTP-статус отсутствует.
+        issues = [error]  # Причину сбоя фиксируем отдельно от медленного ответа.
+    else:  # Полученный ответ проверяем по трём независимым критериям.
+        issues = status_issues(code, api["expected"])  # Сначала учитываем контракт по статусу.
+        verdict = json_verdict(content, api["expect_json"])  # Применяем настройку проверки JSON.
+        if verdict == "Invalid":  # При пропуске проверки ошибки формата нет.
+            issues.append("Malformed JSON")  # Сохраняем проблему вместе с ошибками статуса.
+        if milliseconds > api["max_ms"]:  # Значение ровно на границе ещё допустимо.
+            issues.append("Slow Response")  # Медленный ответ возможен даже при правильном коде.
+    return {  # Собираем данные для отчёта без тела ответа и заголовков.
+        "code": code, "expected": api["expected"],  # Сохраняем оба кода для сравнения.
+        "ms": milliseconds, "json_check": verdict,  # Показываем время и проверку формата.
+        "issues": issues, "passed": not issues,  # Успех требует отсутствия всех проблем.
+    }
