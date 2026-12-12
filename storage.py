@@ -35,6 +35,10 @@ def setup():  # Создаём недостающие таблицы при ст
             "issues TEXT, advice TEXT, json_check TEXT, "  # Ошибки будут храниться массивом JSON.
             "source TEXT NOT NULL CHECK(source IN ('Real Data','Demo Data')))"  # Источник задаём явно.
         )
+        db.execute("CREATE INDEX IF NOT EXISTS timeline ON checks(stamp)")  # Ускоряем выборку периода.
+        db.execute("CREATE INDEX IF NOT EXISTS by_code ON checks(code)")  # Быстро находим точный статус и диапазон.
+        db.execute("CREATE INDEX IF NOT EXISTS by_source ON checks(source,stamp)")  # Разделяем хронологию по источнику.
+        db.execute("CREATE INDEX IF NOT EXISTS last_api ON checks(api_id,source,stamp)")  # Быстро находим последнее состояние.
 
 
 def add_api(db, api):  # Принимаем подключение, чтобы загрузка нескольких API была атомарной.
