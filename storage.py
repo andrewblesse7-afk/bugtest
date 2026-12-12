@@ -103,3 +103,13 @@ def recent():  # Выбираем последние проверки актив
             "ORDER BY c.stamp DESC,c.id DESC LIMIT 20"  # ID задаёт порядок при одинаковом времени.
         )
         return [dict(row) for row in rows]  # Передаём таблице до двадцати наблюдений.
+
+
+def latest_per_api():  # Находим ровно одну последнюю реальную проверку на активный API.
+    with connect() as db:  # Читаем все состояния одним запросом.
+        rows = db.execute(  # LEFT JOIN оставляет строку даже при отсутствии проверок.
+            "SELECT c.* FROM apis a LEFT JOIN checks c ON c.id=("  # Подбираем ID нужного снимка.
+            "SELECT id FROM checks WHERE api_id=a.id AND source='Real Data' "  # Демоданные исключаем до сортировки.
+            "ORDER BY stamp DESC,id DESC LIMIT 1) WHERE a.archived=0"  # Берём последнее наблюдение.
+        )
+        return [dict(row) for row in rows]  # У непроверенных API поле id снимка пусто.

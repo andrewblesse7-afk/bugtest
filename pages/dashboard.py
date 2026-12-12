@@ -1,4 +1,23 @@
+import storage  # Читаем сохранённые наблюдения для расчёта показателей.
+from presentation import results_table  # Показываем детали в общем формате.
 import streamlit as st  # Отображаем состояние активных API.
 
 st.title("Dashboard")  # Показываем название текущего раздела.
 st.caption("Based on saved real checks for active APIs. All times are UTC.")  # Уточняем источник данных.
+latest = storage.latest_per_api()  # Загружаем состояние каждого активного API.
+tested = [row for row in latest if row["id"] is not None]  # Отделяем записи без проверок.
+failed = [row for row in tested if not row["passed"]]  # Учитываем ошибки любого типа.
+healthy = len(tested) - len(failed)  # Исключаем из числа успешных непроверенные адреса.
+times = [row["ms"] for row in tested if row["code"] is not None]  # Учитываем только полученные ответы.
+average = f"{sum(times) / len(times):.1f} ms" if times else "—"  # Избегаем деления на ноль.
+cards = st.columns(5)  # Выравниваем основные показатели в одну строку.
+cards[0].metric("Total APIs", len(latest))  # Размер активного списка.
+cards[1].metric("Healthy APIs", healthy)  # Число успешных последних проверок.
+cards[2].metric("APIs with Problems", len(failed))  # Число проблемных адресов.
+cards[3].metric("Untested APIs", len(latest) - len(tested))  # Адреса без истории.
+cards[4].metric("Average Response Time", average)  # Средняя задержка последних ответов.
+if not tested:  # Не рисуем графики без наблюдений.
+    st.info("Run a check on API Testing to see real results.")  # Объясняем, где получить данные.
+    st.stop()  # Останавливаем только отрисовку этой страницы.
+st.subheader("Latest Checks")  # Показываем отдельные события, включая повторы.
+st.dataframe(results_table(storage.recent()), hide_index=True)  # Загружаем до двадцати строк.
