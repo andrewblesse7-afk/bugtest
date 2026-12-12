@@ -33,3 +33,17 @@ def setup():  # Создаём недостающие таблицы при ст
             "issues TEXT, advice TEXT, json_check TEXT, "  # Ошибки будут храниться массивом JSON.
             "source TEXT NOT NULL CHECK(source IN ('Real Data','Demo Data')))"  # Источник задаём явно.
         )
+
+
+def add_api(db, api):  # Принимаем подключение, чтобы загрузка нескольких API была атомарной.
+    cursor = db.execute(  # Передаём только разрешённые столбцы, токена среди них нет.
+        "INSERT INTO apis(name,url,method,expected,expect_json,timeout,max_ms,body) "  # Задаём порядок полей.
+        "VALUES(:name,:url,:method,:expected,:expect_json,:timeout,:max_ms,:body)", api  # SQLite берёт значения по ключам.
+    )
+    return cursor.lastrowid  # ID понадобится для привязки токена в памяти сеанса.
+
+
+def active_apis():  # Возвращаем доступные для запуска конфигурации.
+    with connect() as db:  # Читаем актуальное состояние с диска.
+        rows = db.execute("SELECT * FROM apis WHERE archived=0 ORDER BY name,id")  # Исключаем архив из выбора.
+        return [dict(row) for row in rows]  # После закрытия базы обычные словари остаются доступны.
