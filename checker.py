@@ -1,3 +1,5 @@
+from urllib.parse import parse_qsl, urlsplit  # Разбираем адрес и проверяем параметры до сохранения.
+from analysis_rules import valid_json  # Формат POST проверяем тем же парсером, что и ответы.
 import storage  # Снимки результатов связываем с сохранёнными API.
 import asyncio  # Планировщик переключается на другие запросы при ожидании сети.
 from analysis_rules import evaluate  # Общие правила нужны обоим способам отправки.
@@ -93,3 +95,24 @@ def run_and_save(apis, tokens, confirmed=False):  # Точка входа из �
     results = asyncio.run(batch(apis, tokens, confirmed))  # Создаём цикл событий до завершения пакета.
     storage.record(results)  # Одна транзакция сохраняет успехи и ошибки вместе.
     return results  # Показываем пользователю только что записанный пакет.
+
+
+def validate(api, token):  # Проверяем введённые данные до записи на диск.
+    try:  # Перехватываем некорректный адрес без показа исходной строки.
+        address = urlsplit(api["url"])  # Разделяем схему, узел и параметры.
+        parsed = httpx.URL(api["url"])  # Проверяем совместимость адреса с клиентом.
+        port = address.port  # Получение порта проверяет диапазон и числовой формат.
+    except (ValueError, httpx.InvalidURL):  # Некорректная запись порта или узла.
+        raise ValueError("Check the URL and port.") from None  # Не выводим содержимое запроса.
+    if not api["name"] or not parsed.host or parsed.scheme not in ("http", "https") or port == 0:  # Требуем доступный формат.
+        raise ValueError("Enter a name and a valid HTTP(S) URL.")  # Помогаем исправить обязательные поля.
+    if address.username is not None or address.fragment or "\\" in api["url"]:  # Исключаем встроенные пароли и неоднозначный путь.
+        raise ValueError("Remove embedded credentials, backslashes and fragments.")  # Для авторизации есть своё поле.
+    for key, value in parse_qsl(address.query):  # Ищем распространённые названия секретов в URL.
+        if key.lower().replace("-", "_") in ("key", "api_key", "apikey", "token", "access_token", "password", "signature"):
+            raise ValueError("Remove secrets from the URL.")  # Адрес попадает в историю и CSV.
+    if token and any(token in api[field] for field in ("name", "url", "body")):  # Блокируем случайную вставку секрета.
+        raise ValueError("Use the access token field only.")  # Токен должен остаться в памяти.
+    if api["body"] and not valid_json(api["body"]):  # Пустое тело POST допустимо.
+        raise ValueError("Check the JSON body.")  # Сохраняем только корректный JSON.
+    options(api, True, token)  # Проверяем совместимость заголовков без отправки запроса.
