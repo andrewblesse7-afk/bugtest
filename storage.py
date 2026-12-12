@@ -113,3 +113,13 @@ def latest_per_api():  # Находим ровно одну последнюю �
             "ORDER BY stamp DESC,id DESC LIMIT 1) WHERE a.archived=0"  # Берём последнее наблюдение.
         )
         return [dict(row) for row in rows]  # У непроверенных API поле id снимка пусто.
+
+
+def active_trend():  # Агрегируем реальные ответы по UTC-дням без выгрузки истории.
+    with connect() as db:  # Присоединяем настройки для проверки признака архива.
+        rows = db.execute(  # Среднее рассчитывает сама SQLite.
+            "SELECT substr(stamp,1,10) AS day, AVG(ms) AS average FROM checks c "  # Выделяем дату ISO.
+            "JOIN apis a ON a.id=c.api_id WHERE a.archived=0 AND c.source='Real Data' "  # Ограничиваем активными API.
+            "AND code IS NOT NULL GROUP BY day ORDER BY day"  # Исключаем ожидание без ответа.
+        )
+        return [dict(row) for row in rows]  # По одной точке на день с данными.

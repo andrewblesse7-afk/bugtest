@@ -1,3 +1,5 @@
+from collections import Counter  # Считаем частоту меток у последних проверок.
+from presentation import labels  # Читаем каждую проблему отдельно.
 import plotly.express as px  # Строим диаграмму распределения успешных и неуспешных проверок.
 import storage  # Читаем сохранённые наблюдения для расчёта показателей.
 from presentation import results_table  # Показываем детали в общем формате.
@@ -31,3 +33,16 @@ if failed:  # Показываем подробности только для н
     st.dataframe(results_table(failed), hide_index=True)  # Список включает рекомендации.
 else:  # Все последние проверки прошли.
     st.success("All tested endpoints passed their latest check.")  # Уточняем, что речь только о проверенных API.
+frequency = Counter()  # В начале все частоты равны нулю.
+for row in failed:  # При нескольких проблемах учитываем все метки.
+    frequency.update(labels(row))  # Добавляем единицу каждому типу ошибки.
+if frequency:  # При отсутствии ошибок достаточно статуса успешности.
+    st.subheader("Failure Distribution")  # Показываем, какие проблемы встречаются чаще.
+    chart = px.bar(x=list(frequency), y=list(frequency.values()), labels={"x": "Failure", "y": "APIs"})  # Сравниваем частоты.
+    st.plotly_chart(chart)  # Рисуем столбцы для имеющихся меток.
+daily = storage.active_trend()  # Запрашиваем усреднённые значения по дням.
+if daily:  # Для графика нужен хотя бы один полученный ответ.
+    st.subheader("Response Time Trend")  # Динамика задержки по всем активным адресам.
+    curve = px.line(daily, x="day", y="average", markers=True,  # Маркеры видны даже для одного дня.
+                    labels={"day": "Date (UTC)", "average": "Daily average (ms)"})  # Подписываем единицы.
+    st.plotly_chart(curve)  # Отображаем временной ряд.
