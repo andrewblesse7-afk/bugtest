@@ -20,6 +20,12 @@ def options(api, confirmed):  # Собираем параметры запрос
 def fetch(client, api, confirmed=False):  # Клиент можно заменить локальным транспортом при проверке.
     params = options(api, confirmed)  # Проверяем разрешение перед отправкой.
     start = perf_counter()  # Запускаем часы после подготовки параметров.
-    response = client.request(**params)  # Дожидаемся загрузки тела ответа.
-    elapsed = (perf_counter() - start) * 1000  # Переводим секунды в миллисекунды.
-    return response, elapsed  # Отдаём ответ вместе с длительностью запроса.
+    try:  # Перехватываем сбой только во время отправки.
+        response = client.request(**params)  # Читаем тело до завершения замера.
+        error = None  # Даже при статусе 500 соединение состоялось.
+    except httpx.TimeoutException:  # Тайм-аут входит в RequestError, проверяем его первым.
+        response, error = None, "Timeout"  # При превышении лимита код ответа неизвестен.
+    except (httpx.RequestError, httpx.InvalidURL):  # Обрабатываем недоступный адрес или разрыв связи.
+        response, error = None, "Connection Error"  # Скрываем подробности исключения с адресом.
+    elapsed = (perf_counter() - start) * 1000  # Учитываем время ожидания и при сбое.
+    return response, elapsed, error  # Отдаём наблюдение для дальнейшего анализа.
