@@ -29,6 +29,8 @@ def editor(item):  # Для нового API передаём пустой сл�
             except ValueError as error:  # Обрабатываем сообщения проверки полей.
                 st.error(str(error))  # Подсказываем, какое поле исправить.
                 return  # Оставляем форму открытой.
+            if item:  # При смене URL удаляем токен прежней конфигурации.
+                tokens.pop((key, item["url"]), None)  # Исключаем повторное использование секрета.
             tokens[(key, url)] = token  # Сохраняем секрет отдельно от базы.
             st.rerun()  # Обновляем таблицу сразу после сохранения.
 
@@ -36,8 +38,23 @@ def editor(item):  # Для нового API передаём пустой сл�
 if st.button("Add API"):  # Открываем форму создания новой записи.
     editor({})  # Используем исходные настройки.
 apis = storage.active_apis()  # Загружаем список для таблицы.
-if apis:  # Строим таблицу только при наличии адресов.
+search = st.text_input("Search by API name or URL").strip().casefold()  # Игнорируем регистр в запросе.
+matches = {}  # По ID различаем даже одинаковые имена.
+for api in apis:  # Просматриваем конфигурации независимо от истории.
+    if search in api["name"].casefold() or search in api["url"].casefold():  # Ищем в обоих полях.
+        matches[api["id"]] = api  # Сохраняем подходящее описание для выбора.
+if matches:  # Строим таблицу только при наличии адресов.
     st.dataframe([{"API Name": a["name"], "Method": a["method"], "URL": a["url"],  # Выводим только открытые поля.
-                   "Expected": a["expected"]} for a in apis], hide_index=True)  # Скрываем служебный индекс.
-else:  # Новая база пока пустая.
-    st.info("Add an API to start testing.")  # Подсказываем первое действие.
+                   "Expected": a["expected"]} for a in matches.values()], hide_index=True)  # Скрываем служебный индекс.
+    selected = st.selectbox("Select API", matches.keys(),  # Сохраняем выбор по ID вместо номера строки.
+                            format_func=lambda key: f"{matches[key]['name']} (#{key})")  # Показываем имя и уникальный номер.
+    current = matches[selected]  # Работаем с выбранной конфигурацией.
+    edit, archive, test = st.columns(3)  # Располагаем действия в одной строке.
+    if edit.button("Edit API"):  # Пользователь хочет обновить параметры.
+        editor(current)  # Передаём сохранённые значения в форму.
+    if archive.button("Archive API", help="Keep existing check history."):  # Объясняем эффект архивации.
+        storage.archive(selected)  # Исключаем запись из последующих запусков.
+        tokens.pop((selected, current["url"]), None)  # Очищаем токен из памяти сеанса.
+        st.rerun()  # Загружаем обновлённый список.
+else:  # Список пуст или поиск не дал результатов.
+    st.info("No matching APIs." if search else "Add an API to start testing.")  # Подсказываем первое действие.
