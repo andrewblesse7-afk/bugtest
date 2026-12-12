@@ -2,7 +2,7 @@ from time import perf_counter  # Монотонные часы защищают 
 import httpx  # HTTPX выполняет запросы и проверяет сертификаты HTTPS.
 
 
-def options(api, confirmed):  # Собираем параметры запроса из настроек и согласия на POST.
+def options(api, confirmed, token):  # Собираем параметры запроса из настроек и согласия на POST.
     method = api["method"]  # Метод определяет, можно ли передавать тело.
     if method not in ("GET", "POST"):  # Ограничиваем набор поддерживаемых операций.
         raise ValueError("Choose GET or POST.")  # Прерываем вызов до обращения к сети.
@@ -14,11 +14,16 @@ def options(api, confirmed):  # Собираем параметры запрос
         params["headers"] = {"Content-Type": "application/json"}  # Сообщаем серверу формат тела.
     params["timeout"] = api["timeout"]  # Лимит ожидания сетевой операции задаём в секундах.
     params["follow_redirects"] = False  # Проверяем исходный код перенаправления.
+    if token:  # Авторизуем только запросы, для которых ввели токен.
+        if not api["url"].lower().startswith("https://") or not token.isascii() or not token.isprintable() or " " in token:  # Защищаем транспорт и формат заголовка.
+            raise ValueError("Use HTTPS and a valid bearer token.")  # Секрет в сообщение не включаем.
+        headers = params.setdefault("headers", {})  # Сохраняем Content-Type, если передаём JSON.
+        headers["Authorization"] = "Bearer " + token  # Помещаем токен только в заголовок запроса.
     return params  # Один способ подготовки запроса подойдёт обоим клиентам.
 
 
-def fetch(client, api, confirmed=False):  # Клиент можно заменить локальным транспортом при проверке.
-    params = options(api, confirmed)  # Проверяем разрешение перед отправкой.
+def fetch(client, api, confirmed=False, token=""):  # Клиент можно заменить локальным транспортом при проверке.
+    params = options(api, confirmed, token)  # Проверяем разрешение перед отправкой.
     start = perf_counter()  # Запускаем часы после подготовки параметров.
     try:  # Перехватываем сбой только во время отправки.
         response = client.request(**params)  # Читаем тело до завершения замера.
@@ -29,3 +34,8 @@ def fetch(client, api, confirmed=False):  # Клиент можно замени
         response, error = None, "Connection Error"  # Скрываем подробности исключения с адресом.
     elapsed = (perf_counter() - start) * 1000  # Учитываем время ожидания и при сбое.
     return response, elapsed, error  # Отдаём наблюдение для дальнейшего анализа.
+
+
+def use_environment(url):  # Выбираем настройки клиента для адреса назначения.
+    host = httpx.URL(url).host  # HTTPX отделяет имя узла от порта и пути.
+    return host not in ("127.0.0.1", "localhost", "::1")  # Локальный сервер доступен напрямую без прокси.
