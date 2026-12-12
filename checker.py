@@ -1,3 +1,4 @@
+import asyncio  # Планировщик переключается на другие запросы при ожидании сети.
 from analysis_rules import evaluate  # Общие правила нужны обоим способам отправки.
 from time import perf_counter  # Монотонные часы защищают замер от перевода системного времени.
 import httpx  # HTTPX выполняет запросы и проверяет сертификаты HTTPS.
@@ -52,3 +53,20 @@ def check_sync(api, confirmed=False, token=""):  # Последовательн�
     with httpx.Client(trust_env=use_environment(api["url"])) as client:  # Закрываем соединение после запроса.
         observation = fetch(client, api, confirmed, token)  # Измеряем ответ указанного API.
     return interpret(api, *observation)  # Распаковываем ответ, длительность и ошибку.
+
+
+async def check_one(api, confirmed=False, token="", transport=None):  # Корутина проверяет один API, транспорт можно подменить в тесте.
+    params = options(api, confirmed, token)  # Проверяем согласие на POST до сетевой операции.
+    start = perf_counter()  # Запасная точка отсчёта для ошибки в адресе.
+    try:  # Превращаем сбои сети в обычные результаты для журнала.
+        env = use_environment(api["url"])  # Для локальных адресов отключаем системный прокси.
+        async with httpx.AsyncClient(trust_env=env, transport=transport) as client:  # Отдельный клиент изолирует cookie.
+            start = perf_counter()  # Засекаем время непосредственно перед отправкой.
+            async with asyncio.timeout(api["timeout"]):  # Ограничиваем суммарное время чтения ответа.
+                response = await client.request(**params)  # Пока сервер отвечает, цикл событий выполняет другие задачи.
+            elapsed = (perf_counter() - start) * 1000  # Вычисляем длительность до разбора JSON.
+    except (TimeoutError, httpx.TimeoutException):  # Учитываем и общий лимит, и тайм-аут HTTPX.
+        return interpret(api, None, (perf_counter() - start) * 1000, "Timeout")  # Отмечаем превышение времени.
+    except (httpx.RequestError, httpx.InvalidURL, UnicodeError):  # Один недоступный адрес не мешает остальным.
+        return interpret(api, None, (perf_counter() - start) * 1000, "Connection Error")  # Возвращаем безопасную метку.
+    return interpret(api, response, elapsed, None)  # Используем общие правила с синхронной версией.
