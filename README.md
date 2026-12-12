@@ -5,7 +5,7 @@ Users will be able to compare responses with expected results, review possible c
 
 ## Run a GET check
 
-Use Python 3.10 or newer. From the project folder:
+Use Python 3.11 or newer (tested on Python 3.12). From the project folder:
 
 ```bash
 python -m venv .venv
@@ -125,3 +125,8 @@ a classroom demonstration, and broader claims require additional measured scenar
 - research.py compares the approaches using real requests.
 
 Run `python -m pytest -q` for offline tests using mock HTTP transport and temporary databases.
+
+For a local installation, use Python 3.11+ with SQLite JSON functions.
+The standard Python distribution includes asyncio, json and sqlite3.
+Run commands from the project root after activating the virtual environment.
+Keep local credentials and SQLite files outside version control.
