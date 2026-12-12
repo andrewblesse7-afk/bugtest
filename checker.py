@@ -1,3 +1,4 @@
+import storage  # Снимки результатов связываем с сохранёнными API.
 import asyncio  # Планировщик переключается на другие запросы при ожидании сети.
 from analysis_rules import evaluate  # Общие правила нужны обоим способам отправки.
 from time import perf_counter  # Монотонные часы защищают замер от перевода системного времени.
@@ -70,3 +71,25 @@ async def check_one(api, confirmed=False, token="", transport=None):  # Кору
     except (httpx.RequestError, httpx.InvalidURL, UnicodeError):  # Один недоступный адрес не мешает остальным.
         return interpret(api, None, (perf_counter() - start) * 1000, "Connection Error")  # Возвращаем безопасную метку.
     return interpret(api, response, elapsed, None)  # Используем общие правила с синхронной версией.
+
+
+async def batch(apis, tokens=None, confirmed=False, transport=None):  # Принимаем набор API и временные токены сеанса.
+    if not confirmed and any(api["method"] == "POST" for api in apis):  # Проверяем весь список до запуска первого запроса.
+        raise ValueError("Confirm all POST requests first.")  # Возвращаем управление форме подтверждения.
+    tokens = tokens or {}  # По умолчанию работаем без авторизации.
+    slots = asyncio.Semaphore(5)  # Разрешаем пяти задачам одновременно пользоваться сетью.
+
+    async def run(api):  # Каждой задаче соответствует один снимок настроек.
+        async with slots:  # Ждём свободное место и освобождаем его после завершения.
+            token = tokens.get((api["id"], api["url"]), "")  # Привязываем секрет к конкретному адресу.
+            result = await check_one(api, confirmed, token, transport)  # Ждём ответ без блокирования остальных задач.
+            return storage.snapshot(api, result)  # Запоминаем название и метод при проверке.
+
+    tasks = [run(api) for api in apis]  # Готовим корутины в порядке выбранных API.
+    return await asyncio.gather(*tasks)  # Запускаем вместе и собираем результаты в исходном порядке.
+
+
+def run_and_save(apis, tokens, confirmed=False):  # Точка входа из синхронного интерфейса.
+    results = asyncio.run(batch(apis, tokens, confirmed))  # Создаём цикл событий до завершения пакета.
+    storage.record(results)  # Одна транзакция сохраняет успехи и ошибки вместе.
+    return results  # Показываем пользователю только что записанный пакет.
